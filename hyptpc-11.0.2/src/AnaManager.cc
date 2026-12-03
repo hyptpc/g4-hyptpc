@@ -1712,22 +1712,22 @@ AnaManager::PassCombineThicknessGate()
         rand_thickness <= m_effective_thickness)
       return true;
   } else {
-    auto* lh2 = G4Material::GetMaterial("LH2", false);
+    // Upper bound of the per-beam proton-equivalent path weight [g/cm2].
+    // The longest path is a chord through a G10 end cap
+    // (80 mm x 0.88 g/cm3 = 7.05 g/cm2), so the probability never saturates.
+    constexpr G4double kFrameReferenceWeight = 8.0;
     G4double total_weight = 0.0;
     for (const auto weight : m_reaction_path_weight)
       total_weight += weight;
 
-    if (lh2 != nullptr && total_weight > 0.0) {
-      const G4double reference_weight =
-        lh2->GetDensity() * (target_size.getY() + 5.0 * CLHEP::mm)
-        / (CLHEP::g / CLHEP::cm2);
-      if (reference_weight > 0.0) {
-        const G4double accept_probability =
-          std::min(total_weight / reference_weight, 1.0);
-        if (G4RandFlat::shoot() < accept_probability)
-          return true;
-      }
+    if (total_weight > kFrameReferenceWeight) {
+      G4cerr << FUNC_NAME << " path weight " << total_weight
+             << " g/cm2 exceeds reference " << kFrameReferenceWeight
+             << " g/cm2, acceptance saturated" << G4endl;
     }
+    if (total_weight > 0.0 &&
+        G4RandFlat::shoot() < total_weight / kFrameReferenceWeight)
+      return true;
   }
   m_effective_thickness = -1.0;
   ClearEffectiveVolumePaths();

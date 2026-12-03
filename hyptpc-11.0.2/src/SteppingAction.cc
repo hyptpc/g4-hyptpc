@@ -2,9 +2,12 @@
 
 #include "SteppingAction.hh"
 
+#include <cmath>
 #include <unordered_map>
 
+#include <G4Element.hh>
 #include <G4Material.hh>
+#include <G4PhysicalConstants.hh>
 #include <G4LogicalVolume.hh>
 #include <G4ParticleDefinition.hh>
 #include <G4ParticleTypes.hh>
@@ -25,6 +28,42 @@ namespace
 {
 auto& gAnaMan = AnaManager::GetInstance();
 const auto& gConf = ConfMan::GetInstance();
+
+// Reaction weight per unit length for a K-p reaction in the given material,
+// expressed as LH2-equivalent density (proton count * m_H), so that pure LH2
+// gives exactly its mass density and the Combine thickness gate is unchanged.
+// Free protons (H) count 1; protons bound in a nucleus of mass number A are
+// scaled by A^(kFrameNuclearAlpha-1) (1 = plain proton count).
+constexpr G4double kFrameNuclearAlpha = 1.0;
+
+G4double
+ProtonEquivalentDensity(const G4Material* material)
+{
+  static std::unordered_map<const G4Material*, G4double> cache;
+  auto itr = cache.find(material);
+  if (itr != cache.end()) return itr->second;
+
+  static const G4double proton_mass_unit =
+    1.008*CLHEP::g/CLHEP::mole / CLHEP::Avogadro;
+
+  const auto n_atoms = material->GetVecNbOfAtomsPerVolume();
+  G4double density = 0.;
+  for (std::size_t i = 0; i < material->GetNumberOfElements(); ++i) {
+    const auto element = material->GetElement(i);
+    const G4int z = element->GetZasInt();
+    const G4double factor =
+      (z == 1) ? 1.0 : z * std::pow(element->GetN(), kFrameNuclearAlpha - 1.0);
+    density += n_atoms[i] * factor * proton_mass_unit;
+  }
+  G4cout << "[SteppingAction] " << material->GetName()
+         << " : mass density = "
+         << material->GetDensity()/(CLHEP::g/CLHEP::cm3)
+         << " g/cm3, proton-equivalent density = "
+         << density/(CLHEP::g/CLHEP::cm3)
+         << " g/cm3 (alpha = " << kFrameNuclearAlpha << ")" << G4endl;
+  cache[material] = density;
+  return density;
+}
 }
 
 //_____________________________________________________________________________
@@ -91,11 +130,11 @@ SteppingAction::UserSteppingAction(const G4Step* theStep)
       gAnaMan.IsPrimaryTrackID(theTrack->GetTrackID());
     if (is_beam) {
       const G4int volume_id = prePV->GetCopyNo();
-      const auto density =
-        prePV->GetLogicalVolume()->GetMaterial()->GetDensity();
-      const auto areal_density =
-        density * stepLength / (CLHEP::g / CLHEP::cm2);
       if (gConf.GetOrDefault<G4bool>("IncludeTargetFrame", false)) {
+        const auto density = ProtonEquivalentDensity(
+          prePV->GetLogicalVolume()->GetMaterial());
+        const auto areal_density =
+          density * stepLength / (CLHEP::g / CLHEP::cm2);
         gAnaMan.AddReactionPathSegment(volume_id,
                                        prePoint->GetPosition(),
                                        postPoint->GetPosition(),
