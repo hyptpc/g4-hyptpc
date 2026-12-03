@@ -36,6 +36,7 @@ public:
   G4bool        Initialize(const G4String& filename);
   G4bool        IsReady() const { return m_is_ready; }
   G4double      Get(const G4String& key, G4int i=0) const;
+  G4bool        Has(const G4String& key) const { return m_param_map.count(key) > 0; }
   G4ThreeVector GetSize(const G4String& key) const;
   void          Print() const;
 };

@@ -3,6 +3,7 @@
 #include "DetectorConstruction.hh"
 
 #include <algorithm>
+#include <cmath>
 
 #include <G4Box.hh>
 #include <G4ChordFinder.hh>
@@ -538,6 +539,15 @@ DetectorConstruction::ConstructBH2()
   for(G4int i=0; i<NumOfSegBH2; ++i){
     effective_x += gSize.Get("Bh2SegWidth", i)*mm;
   }
+  const G4bool use_centre = gSize.Has("Bh2SegCenter");
+  if(use_centre){
+    G4double max_edge = 0.;
+    for(G4int i=0; i<NumOfSegBH2; ++i){
+      max_edge = std::max(max_edge, std::abs(gSize.Get("Bh2SegCenter", i)*mm)
+                          + gSize.Get("Bh2SegWidth", i)*mm/2.);
+    }
+    effective_x = 2.*max_edge;
+  }
   const auto& half_size = gSize.GetSize("Bh2Seg")*mm/2.;
   auto bh2SD = new BH2SD("BH2");
   AddNewDetector(bh2SD);
@@ -569,7 +579,10 @@ DetectorConstruction::ConstructBH2()
                                               "Bh2OuterSegmentLV");
   pos.set(-effective_x/2 + gSize.Get("Bh2SegWidth")*mm/2, 0., 0.);
   for(G4int i=0; i<NumOfSegBH2; ++i){
-    if(i>0){
+    if(use_centre){
+      pos.setX(gSize.Get("Bh2SegCenter", i)*mm);
+    }
+    else if(i>0){
       pos.setX(pos.x() +
                gSize.Get("Bh2SegWidth", i-1)*mm/2. +
                gSize.Get("Bh2SegWidth", i)*mm/2.);
