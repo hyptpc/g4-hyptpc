@@ -3759,11 +3759,18 @@ PrimaryGeneratorAction::GenerateE72BeamData(G4Event* anEvent,
 }
 
 //_____________________________________________________________________________
-//case 7201: kaon- from BEAM data
+//case 7201: kaon- from BEAM data; BeamParticle in the conf (e.g. pi-, pi+ for beam-through runs) replaces kaon-
 void
 PrimaryGeneratorAction::GenerateE72KaonMinusBeamData(G4Event* anEvent)
 {
-  GenerateE72BeamData(anEvent, m_KaonMinus);
+  static G4ParticleDefinition* particle = [this]() {
+    const G4String name = gConf.GetOrDefault<G4String>("BeamParticle", "kaon-");
+    auto* def = G4ParticleTable::GetParticleTable()->FindParticle(name);
+    if (!def)
+      G4Exception(FUNC_NAME, "unknown BeamParticle", FatalException, name.c_str());
+    return name == "kaon-" ? m_KaonMinus : def;
+  }();
+  GenerateE72BeamData(anEvent, particle);
 }
 
 //_____________________________________________________________________________
