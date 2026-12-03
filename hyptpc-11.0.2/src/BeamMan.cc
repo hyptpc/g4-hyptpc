@@ -68,7 +68,9 @@ BeamMan::Initialize()
 
   // K18Tracking output (tree "k18")
   if(auto k18 = dynamic_cast<TTree*>(m_file->Get("k18"))){
-    const G4double start_pos = -900.; // E72 coordinate [mm]
+    // start plane in the analyzer (BcOut) frame [mm]; xout/yout are at its z = 0, x(z) = xout + uout*z,
+    // and z_sim = z_analyzer + 150.071 (BH2 -745.7 -> -595.6, target -293.1 -> -143)
+    const G4double start_pos = -900.;
     std::vector<Double_t> *px = nullptr, *py = nullptr, *pz = nullptr;
     std::vector<Double_t> *xout = nullptr, *yout = nullptr, *uout = nullptr, *vout = nullptr;
     k18->SetBranchAddress("px", &px);
@@ -85,8 +87,8 @@ BeamMan::Initialize()
                                     uout->size(), vout->size()});
       for(std::size_t it=0; it<std::min<std::size_t>(ntrack, 1); ++it){
         if(pz->at(it) < 0) continue;
-        beam.x = xout->at(it) - start_pos*uout->at(it);
-        beam.y = yout->at(it) - start_pos*vout->at(it);
+        beam.x = xout->at(it) + start_pos*uout->at(it);
+        beam.y = yout->at(it) + start_pos*vout->at(it);
         beam.z = start_pos + 150.071;
         beam.px = px->at(it);
         beam.py = py->at(it);
