@@ -2,12 +2,14 @@
 
 #include "BeamMan.hh"
 
+#include <algorithm>
 #include <cstdlib>
 #include <fstream>
 #include <iomanip>
 #include <iostream>
 #include <iterator>
 #include <sstream>
+#include <vector>
 
 #include <CLHEP/Units/SystemOfUnits.h>
 #include <G4ThreeVector.hh>
@@ -58,13 +60,54 @@ BeamMan::Initialize()
     return true;
 
   m_file = new TFile(m_file_name);
-  TTree* tree = dynamic_cast<TTree*>(m_file->Get("tr"));
-
-  if(!m_file->IsOpen() || !tree)
+  if(!m_file->IsOpen())
     return false;
 
   m_param_array.clear();
   BeamInfo beam;
+
+  // K18Tracking output (tree "k18")
+  if(auto k18 = dynamic_cast<TTree*>(m_file->Get("k18"))){
+    const G4double start_pos = -900.; // E72 coordinate [mm]
+    std::vector<Double_t> *px = nullptr, *py = nullptr, *pz = nullptr;
+    std::vector<Double_t> *xout = nullptr, *yout = nullptr, *uout = nullptr, *vout = nullptr;
+    k18->SetBranchAddress("px", &px);
+    k18->SetBranchAddress("py", &py);
+    k18->SetBranchAddress("pz", &pz);
+    k18->SetBranchAddress("xout", &xout);
+    k18->SetBranchAddress("yout", &yout);
+    k18->SetBranchAddress("uout", &uout);
+    k18->SetBranchAddress("vout", &vout);
+    for(Long64_t i=0, n=k18->GetEntries(); i<n; ++i){
+      k18->GetEntry(i);
+      const auto ntrack = std::min({px->size(), py->size(), pz->size(),
+                                    xout->size(), yout->size(),
+                                    uout->size(), vout->size()});
+      for(std::size_t it=0; it<std::min<std::size_t>(ntrack, 1); ++it){
+        if(pz->at(it) < 0) continue;
+        beam.x = xout->at(it) - start_pos*uout->at(it);
+        beam.y = yout->at(it) - start_pos*vout->at(it);
+        beam.z = start_pos + 150.071;
+        beam.px = px->at(it);
+        beam.py = py->at(it);
+        beam.pz = pz->at(it);
+        beam.pos.set(beam.x, beam.y, beam.z);
+        beam.pos *= CLHEP::mm;
+        beam.mom.set(beam.px, beam.py, beam.pz);
+        beam.mom *= CLHEP::GeV;
+        m_param_array.push_back(beam);
+      }
+    }
+    m_file->Close();
+    m_n_param = m_param_array.size();
+    m_is_ready = m_n_param > 0;
+    return m_is_ready;
+  }
+
+  TTree* tree = dynamic_cast<TTree*>(m_file->Get("tr"));
+  if(!tree)
+    return false;
+
   tree->SetBranchAddress("pointInx", &beam.x);
   tree->SetBranchAddress("pointIny", &beam.y);
   tree->SetBranchAddress("pointInz", &beam.z);
